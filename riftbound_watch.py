@@ -145,6 +145,9 @@ def analyser(page):
         statut = "precommande"
     else:
         statut = "inconnu"         # aucune mention lisible : on ne devine pas
+    if statut == "inconnu":
+        # Le bouton d'achat se charge en JavaScript : on lit la disponibilité du produit lui-même.
+        statut = disponibilite_boutique(page) or "inconnu"
 
     # Un prix a toujours des centimes : évite de confondre avec une année (« 2025 € »).
     p = re.search(r"€\s?\d{1,4}[.,]\d{2}|\d{1,4}[.,]\d{2}\s?€", visible)
@@ -157,6 +160,17 @@ def analyser(page):
     if statut == "inconnu":
         info["signaux"] = signaux(page)
     return info
+
+
+DISPO_RE = re.compile(r'shopifyData\\?"\s*:\s*\{\s*\\?"availableForSale\\?"\s*:\s*(true|false)', re.I)
+
+
+def disponibilite_boutique(page):
+    """« stock » ou « rupture » d'après le drapeau de disponibilité du produit principal, sinon None."""
+    m = DISPO_RE.search(page)
+    if not m:
+        return None
+    return "stock" if m.group(1).lower() == "true" else "rupture"
 
 
 def signaux(page):
@@ -403,38 +417,47 @@ def main():
         print("Aucune page produit lisible : la boutique bloque peut-être les requêtes.")
         return 1
 
-    envoyes = 0
-    if not premiere_fois:
-        # achetables d'abord, puis éditions limitées, puis displays
-        # précommandes : chacune dans son propre message, avec sa mention dédiée, jamais tronquées
-        preco = [a for a in alertes if a[1]["statut"] == "precommande"]
-        autres = [a for a in alertes if a[1]["statut"] != "precommande"]
-        for slug, info, titre, couleur, ping in preco:
-            discord(f"{MENTION_PRECO} 🟡 **Précommande** : {court(info.get('titre') or slug)}".strip(),
-                    [carte(slug, info, titre, couleur)])
-        # achetables d'abord, puis éditions limitées, puis displays
-        autres.sort(key=lambda a: (not a[4], not a[1].get("limitee"), "display" not in a[0]))
-        for slug, info, titre, couleur, ping in autres[:MAX_ALERTES]:
-            discord(MENTION if ping else "", [carte(slug, info, titre, couleur)])
-        if len(autres) > MAX_ALERTES:
-            discord(f"… et {len(autres) - MAX_ALERTES} autre(s) changement(s) : regarde la boutique.")
-        if a_verifier:
-            discord(MENTION, [carte_groupe("⚠️ À vérifier — restock possible", a_verifier, produits,
-                                           "Un bouton d'achat est apparu alors que « rupture » est encore affiché.")])
-        if fiches_changees:
-            discord("", [carte_groupe("🔎 Changement sur une fiche illisible", fiches_changees, produits,
-                                      "L'état d'achat n'est pas lisible, mais les données de stock "
-                                      "de la page ont changé (restock possible).")])
-        envoyes = len(alertes) + (1 if a_verifier else 0) + (1 if fiches_changees else 0)
-
-    # Premier lancement ou lancement manuel (« Run workflow ») : récapitulatif de tous les produits.
-    if premiere_fois or os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
-        discord(*recap(produits))
-        envoyes += 1
-
+    # L'état est sauvegardé AVANT les envois : un échec Discord ne doit ni faire perdre l'état
+    # (sinon les mêmes alertes seraient renvoyées à chaque passage), ni empêcher le commit.
     with open(ETAT, "w", encoding="utf-8") as f:
         json.dump({"version": VERSION, "produits": produits}, f, ensure_ascii=False, indent=2, sort_keys=True)
         f.write("\n")
+
+    envoyes = 0
+    try:
+        if not premiere_fois:
+            # précommandes : chacune dans son propre message, avec sa mention dédiée, jamais tronquées
+            preco = [a for a in alertes if a[1]["statut"] == "precommande"]
+            autres = [a for a in alertes if a[1]["statut"] != "precommande"]
+            for slug, info, titre, couleur, ping in preco:
+                discord(f"{MENTION_PRECO} 🟡 **Précommande** : {court(info.get('titre') or slug)}".strip(),
+                        [carte(slug, info, titre, couleur)])
+                envoyes += 1
+            # achetables d'abord, puis éditions limitées, puis displays
+            autres.sort(key=lambda a: (not a[4], not a[1].get("limitee"), "display" not in a[0]))
+            for slug, info, titre, couleur, ping in autres[:MAX_ALERTES]:
+                discord(MENTION if ping else "", [carte(slug, info, titre, couleur)])
+                envoyes += 1
+            if len(autres) > MAX_ALERTES:
+                discord(f"… et {len(autres) - MAX_ALERTES} autre(s) changement(s) : regarde la boutique.")
+                envoyes += 1
+            if a_verifier:
+                discord(MENTION, [carte_groupe("⚠️ À vérifier — restock possible", a_verifier, produits,
+                                               "Un bouton d'achat est apparu alors que « rupture » est encore affiché.")])
+                envoyes += 1
+            if fiches_changees:
+                discord("", [carte_groupe("🔎 Changement sur une fiche illisible", fiches_changees, produits,
+                                          "L'état d'achat n'est pas lisible, mais les données de stock "
+                                          "de la page ont changé (restock possible).")])
+                envoyes += 1
+
+        # Premier lancement ou lancement manuel (« Run workflow ») : récapitulatif de tous les produits.
+        if premiere_fois or os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+            discord(*recap(produits))
+            envoyes += 1
+    except Exception as e:  # Discord indisponible : signalé, mais le run réussit (état déjà écrit)
+        print(f"  ! envoi Discord incomplet : {e}")
+
     print(f"Terminé : {ok} pages lues, {echecs} échecs, {envoyes} message(s) envoyé(s).")
     return 0
 
