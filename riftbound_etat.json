@@ -65,23 +65,7 @@
       "limitee": false,
       "marqueurs": [],
       "prix": "",
-      "signaux": [
-        "availability=inStock",
-        "availability=outOfStock",
-        "availableForSale=false",
-        "availableForSale=true",
-        "filter_available_sizes=Tailles disponibles",
-        "filter_in_stock=En stock",
-        "filter_out_of_stock=Rupture de stock",
-        "isPreorder=false",
-        "isPreorder=null",
-        "isRestockable=false",
-        "isRestockable=true",
-        "showOnlyWhenUnavailable=null",
-        "showOnlyWhenUnavailable=true",
-        "static_out_of_stock=Rupture de stock"
-      ],
-      "statut": "inconnu",
+      "statut": "stock",
       "titre": "Riftbound: League of Legends TCG Proving Grounds"
     },
     "riftbound-radiance-booster-display": {
@@ -196,19 +180,7 @@
       "limitee": false,
       "marqueurs": [],
       "prix": "",
-      "signaux": [
-        "availability=inStock",
-        "availableForSale=true",
-        "filter_available_sizes=Tailles disponibles",
-        "filter_in_stock=En stock",
-        "filter_out_of_stock=Rupture de stock",
-        "isPreorder=false",
-        "isRestockable=false",
-        "isRestockable=true",
-        "showOnlyWhenUnavailable=true",
-        "static_out_of_stock=Rupture de stock"
-      ],
-      "statut": "inconnu",
+      "statut": "stock",
       "titre": "Decks Showdown Riftbound: League of Legends TCG Vendetta : Zed vs Shen"
     },
     "riftbound-worlds-2026-edition": {
